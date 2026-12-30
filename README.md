@@ -1,55 +1,156 @@
-# SciPay
+# <img src="mark.svg" width="32" height="32" alt=""> SciPay
 
-**Check a Sci-Net invoice and estimate the cost of paying it from Polygon USDC.** Use the local web app or give the JSON command to an AI agent.
+**Check a Sci-Net invoice and estimate its cost in Polygon USDC.** Use the local web app or let an AI agent read the results as JSON.
 
-An invoice asks for exactly **8.12345678 SCI** on Solana. You have USDC on Polygon. How much would the route cost, and does the QR identify the right token? Rounding the amount or choosing another token with the same symbol could leave the invoice unpaid.
+[Quick start](#quick-start) · [How it works](#how-it-works) · [CLI and AI agents](#cli-and-ai-agents) · [Tech stack](#tech-stack) · [Privacy](#privacy)
 
-SciPay checks the QR against a fixed recipient and token mint, preserves all eight decimal places, and shows how much time is left. You supply the amount and issue time separately because this QR contains neither.
+## Why SciPay?
 
-**Preview only.** No wallet, private key or payment. A successful check does not mean the invoice was paid.
+You have USDC on Polygon. Sci-Net gives you eight minutes to send exactly **8.12345678 SCI** on Solana. You want to know whether the QR points to the right token, how much USDC you would need, and whether you still have time.
+
+A typical swap starts with how much you want to spend. This invoice fixes how much the recipient must **receive**. Even rounding to `8.12 SCI` would leave it short by `0.00345678 SCI`.
+
+SciPay works backward from the invoice. You can check the route before installing Phantom, connecting a wallet or moving funds across chains.
+
+> [!IMPORTANT]
+> **This is a payment preview.** QR checks and optional live quotes are real. Wallet selection, approval, bridging, swapping and sending are simulated. SciPay cannot pay an invoice or confirm that Sci-Net credited it.
 
 ## Quick start
 
-With Python 3.12, run the offline example from this folder. It needs no packages.
+Clone the repository or choose **Code → Download ZIP** and extract it. Open a terminal in the project folder. With **Python 3.12**, you can run the demo offline without installing any packages or setting up API keys.
 
 ```sh
 python scipay.py demo
 ```
 
-The example uses a fictional price. To check a QR or open the interface, install the dependencies in a virtual environment.
+The built-in demo uses a fictional rate of 0.46 USDC per SCI. The example below breaks down its JSON result.
+
+| Item | Demo value |
+| --- | ---: |
+| Exact amount for the recipient | 8.25000000 SCI |
+| Swap value at the sample rate | 3.795000 USDC |
+| Relay fee | 0.020000 USDC |
+| **Total including the Relay fee** | **3.815000 USDC** |
+| Polygon gas, paid separately | 0.0401 POL |
+
+### Run the web app
+
+Create a virtual environment and install the dependencies. On Windows, use `.venv\Scripts\Activate.ps1` in PowerShell in place of the `source` command.
 
 ```sh
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 python server.py
 ```
 
-Open [SciPay locally](http://127.0.0.1:18778/). Try the sample or select **Import QR**. The four steps are **Invoice → Wallet → Review → Pay**. Wallet selection and payment are simulated.
+Open [SciPay on your computer](http://127.0.0.1:18778/). Try the sample first or select **Import QR**.
 
-## Give this to your agent
+| Step | What you do | What happens |
+| --- | --- | --- |
+| 1 · Invoice | Paste or upload a QR, then enter the exact amount and original issue time. | SciPay checks the recipient and SCI token address and starts the countdown. |
+| 2 · Wallet | Choose Rabby or the browser wallet. | The preview shows the Polygon side of the payment without contacting an extension. |
+| 3 · Review | Check the SCI amount, USDC total, gas and recipient. | You can inspect the full destination address and token mint. |
+| 4 · Pay | Select **Simulate payment**. | Watch the approval, bridge, swap and transfer in order. Activity saves a simulated receipt. |
 
-> Read AGENTS.md. Check my invoice locally with SciPay. Ask for the exact SCI amount and original issue time if either is missing. Report the QR match, amount and remaining time. Keep pricing offline unless I request a live estimate. Never request a key or send a transaction.
+The browser starts with sample prices. For a current estimate, open **Settings**, enable **Live estimates**, then select **Get live estimate**.
 
-The CLI works without starting the web server. Replace both placeholders and the sample amount with the original invoice values.
+## How it works
+
+The diagram shows the proposed payment route. The quote calculation runs in the opposite direction.
+
+```mermaid
+flowchart LR
+    A["USDC on Polygon"] -->|Relay bridge| B["SOL on Solana"]
+    B -->|Raydium swap| C["Exact SCI amount"]
+    C -->|Direct transfer| D["Sci-Net"]
+```
+
+1. **Check the invoice.** SciPay decodes one QR locally and compares the full Solana URI with the [configured recipient and mint](invoice.py). A mint is the address that identifies a particular token. The QR contains neither the amount nor the issue time, so you supply both from the invoice.
+2. **Price the exact SCI amount.** SciPay converts `8.12345678 SCI` to `812345678` integer units. It asks Raydium how much SOL the specified pool needs to deliver that exact output.
+3. **Account for Solana costs.** SciPay looks up the deposits required for two token accounts and adds a reserve for the swap and transfer fees. This estimates the SOL needed up front.
+4. **Price the bridge.** Relay estimates how much USDC on Polygon would deliver that SOL. The USDC total already includes Relay’s fee. Polygon gas is shown separately in POL.
+
+### Why show a separate transfer?
+
+A bridge can deliver funds on-chain even when a merchant cannot match the transaction to an invoice. This design models buying SCI first and then sending the exact amount in a separate token transfer. Only the merchant can confirm credit. A missing confirmation alone is not a reason to pay twice.
+
+### Limits
+
+| Check | Behavior |
+| --- | --- |
+| QR image | One PNG or JPEG up to 5 MB. Unexpected recipients, mints and extra URI fields are rejected. |
+| SCI amount | Greater than zero, below 1,000 SCI, up to eight decimal places. Extra precision is rejected. |
+| Time | The preview closes after 7 minutes 30 seconds, leaving 30 seconds of the eight-minute invoice window. |
+| Live pricing | Estimates last up to 30 seconds. A price refresh keeps the original invoice deadline. |
+| Budget | The preview stops above 4.10 USDC or 0.10 POL in estimated gas. These limits cannot control wallet fees. |
+
+## CLI and AI agents
+
+The CLI runs without the web server. Use `describe` to discover the inputs, limits and exit codes.
 
 ```sh
-python scipay.py check --qr "invoice.png" --amount "8.12345678" --issued-at "YYYY-MM-DDTHH:MM:SS+00:00"
+python scipay.py describe
 ```
 
-Add `--live` for an external estimate. Run `python scipay.py describe` for the machine-readable contract. [Agent guide](AGENTS.md) · [Tests](test_cli.py)
+For a real check, install the packages above. Replace the filename, amount and timestamp with the values from the original invoice. The example timestamp is deliberately expired.
 
-## How the estimate works
-
-SciPay works backward from the exact SCI amount. It asks Raydium for the SOL needed, adds account deposits and a fee reserve, then asks Relay how much Polygon USDC would fund that amount of SOL.
-
-```text
-Polygon USDC  →  SOL on Solana  →  exact SCI  →  invoice recipient
-                 bridge            swap         direct transfer
+```sh
+python scipay.py check --qr invoice.png --amount 8.12345678 --issued-at "2025-01-01T10:15:00+01:00"
 ```
 
-The preview closes 30 seconds before the eight-minute invoice window ends. A QR match checks two public identifiers. It cannot prove who issued a screenshot or whether the site will credit a payment.
+Add `--live` to request pricing. Use `--qr -` to read image bytes from standard input. Each command returns one JSON object.
+
+<details>
+<summary>Example fields from a successful offline check</summary>
+
+```json
+{
+  "ok": true,
+  "command": "check",
+  "qr_matched": true,
+  "amount_sci": "8.12345678",
+  "amount_units": 812345678,
+  "seconds_left": 438,
+  "estimate": null,
+  "preview_only": true,
+  "payment_sent": false
+}
+```
+
+</details>
+
+An offline check returns `estimate: null`. A live result adds the USDC cost, included fee, gas estimate and expiry. In both cases, the amount and time come from you. SciPay cannot independently verify either value.
+
+**Prompt for an agent**
+
+> Read AGENTS.md and use SciPay to check my invoice locally. Ask for the exact SCI amount and original issue time with timezone if either is missing. Report the QR match, full amount and time remaining. Request live pricing only if I ask. Stop after the preview.
+
+See the [agent guide](AGENTS.md) for error handling and [DESIGN.md](DESIGN.md) for adapting the approach to a different token or invoice format.
+
+## Tech stack
+
+| Component | Role |
+| --- | --- |
+| Python | [JSON CLI](scipay.py), decimal conversion and invoice timing |
+| Flask and Werkzeug | [Local web server](server.py) and API |
+| OpenCV and NumPy | [Local QR decoding and validation](invoice.py) |
+| HTML, CSS and JavaScript | [Four-step checkout](app.js), light and dark themes, and [graphics](art.js) |
+| SQLite | Local simulation history |
+| Requests, Raydium, Solana JSON-RPC and Relay | Optional live pricing and account cost estimates |
+
+**Where are the wallet SDKs?** The public preview has no signer. The [separate execution design](DESIGN.md#how-a-separate-execution-implementation-works) explains how Rabby handles Polygon requests, `eth-account` verifies Relay orders, and `solders` creates Solana keypairs and builds and signs transactions.
 
 ## Privacy
 
-QR images stay local. Live pricing sends the SCI amount to Raydium, queries Solana rent, and sends a derived SOL amount with dummy addresses to Relay. The CLI writes no payment history. The web app stores simulated amounts and timestamps in a local SQLite file.
+- **Offline checks** keep the QR on your machine. The CLI writes no payment history.
+- **Live estimates** send the SCI amount to Raydium, query Solana account costs and send a derived SOL amount to Relay using dummy addresses. The QR image stays local.
+- **Simulation history** lives in `.preview.sqlite` and contains IDs, timestamps and amounts. Keep the local server on loopback and exclude this file from bug reports.
 
-[How to adapt this pattern to another invoice](DESIGN.md) · [Run the tests](DESIGN.md#testing)
+## Tests
+
+```sh
+python -B -m unittest -v
+```
+
+The [server tests](test_server.py) and [CLI tests](test_cli.py) use synthetic QR images, an in-memory database and mocked providers. They cover incorrect tokens, precision, expiry during a quote, budget limits and provider failures. No wallet or live invoice is needed.
