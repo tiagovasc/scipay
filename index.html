@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090b0e">
+  <title>SciPay · Preview</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <canvas id="wave" aria-hidden="true"></canvas>
+  <header>
+    <a class="brand" href="/" aria-label="SciPay home"><img alt="" src="/mark.svg">SciPay</a>
+    <nav aria-label="Main"><button id="pay" aria-current="page">Pay</button><button id="activity">Activity</button></nav>
+    <div class="tools">
+      <button class="demo" id="demo" aria-label="Demo mode"><i></i><span>Demo<span class="modeText"> mode</span></span></button>
+      <button id="theme" class="icon" aria-label="Switch to light mode" title="Switch theme"></button>
+      <button id="settings" class="icon" aria-label="Settings" title="Settings"></button>
+    </div>
+  </header>
+  <main>
+    <div class="checkout">
+      <ol id="progress" aria-label="Payment steps"></ol>
+      <section id="card" aria-labelledby="heading"></section>
+      <div class="safety" id="safety"></div>
+    </div>
+  </main>
+  <footer><button id="help">How it works</button><span>Polygon <span aria-hidden="true">→</span> Solana</span></footer>
+  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+  <input id="file" type="file" accept="image/png,image/jpeg" hidden>
+  <noscript>Enable JavaScript to preview SciPay.</noscript>
+</body></html>
